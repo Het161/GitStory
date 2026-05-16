@@ -1,0 +1,284 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================ *
+ * Theme variables.
+ *
+ * Solid colors are stored as raw RGB channels (e.g. "244 239 230")
+ * so they can be used both opaque — rgb(var(--x)) — and with alpha
+ * — rgb(var(--x) / 0.5) — and so Tailwind's opacity modifiers work.
+ * Inherently-translucent tokens stay as rgba().
+ * ============================================================ */
+
+:root,
+[data-theme="dark"],
+.dark {
+  color-scheme: dark;
+  --bg-primary: 10 10 10; /* #0a0a0a */
+  --bg-secondary: 17 17 17; /* #111111 */
+  --bg-tertiary: 22 22 22; /* #161616 */
+  --text-primary: 244 239 230; /* #f4efe6 */
+  --text-muted: 138 130 120; /* #8a8278 */
+  --text-muted2: 91 86 80; /* #5b5650 */
+  --amber: 245 181 68; /* #f5b544 */
+  --amber2: 196 141 44; /* #c48d2c */
+  --on-amber: 10 10 10; /* dark text for amber surfaces */
+  --border: rgba(244, 239, 230, 0.08);
+  --border-hover: rgba(244, 239, 230, 0.18);
+  --dot-color: rgba(244, 239, 230, 0.075);
+}
+
+[data-theme="light"],
+.light {
+  color-scheme: light;
+  --bg-primary: 250 248 244; /* #faf8f4 warm off-white */
+  --bg-secondary: 240 235 224; /* #f0ebe0 */
+  --bg-tertiary: 232 225 212; /* #e8e1d4 */
+  --text-primary: 10 10 10; /* #0a0a0a */
+  --text-muted: 107 100 96; /* #6b6460 */
+  --text-muted2: 156 149 142; /* #9c958e */
+  --amber: 196 141 44; /* #c48d2c */
+  --amber2: 160 112 32; /* #a07020 */
+  --on-amber: 10 10 10; /* dark text reads on both amber shades */
+  --border: rgba(10, 10, 10, 0.08);
+  --border-hover: rgba(10, 10, 10, 0.18);
+  --dot-color: rgba(10, 10, 10, 0.06);
+}
+
+html,
+body {
+  background: rgb(var(--bg-primary));
+  color: rgb(var(--text-primary));
+}
+
+body {
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Smooth theme transition — everything eases between dark/light. */
+*,
+*::before,
+*::after {
+  transition:
+    background-color 0.3s ease,
+    border-color 0.3s ease,
+    color 0.15s ease;
+}
+
+/* Elements that should never animate their colors. */
+svg *,
+[data-no-transition] {
+  transition: none !important;
+}
+
+/* Dot grid background with drift animation */
+.dotgrid {
+  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(ellipse 65% 60% at 50% 45%, #000 30%, transparent 80%);
+  mask-image: radial-gradient(ellipse 65% 60% at 50% 45%, #000 30%, transparent 80%);
+  animation: drift 18s linear infinite;
+}
+@keyframes drift {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 26px 26px;
+  }
+}
+
+/* Grain overlay */
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* Eyebrow label style */
+.eyebrow {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  font-size: 0.68rem;
+  color: rgb(var(--text-muted));
+}
+
+/* Blinking caret */
+.caret {
+  display: inline-block;
+  width: 0.55ch;
+  background: rgb(var(--amber));
+  margin-left: 0.08em;
+  animation: blink 1.05s steps(1) infinite;
+  height: 0.9em;
+  vertical-align: -0.08em;
+  border-radius: 1px;
+}
+@keyframes blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Reveal animation */
+.reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition:
+    opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.reveal.in {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Hover underline link */
+.ul-link {
+  position: relative;
+}
+.ul-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  height: 1px;
+  width: 100%;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.45s cubic-bezier(0.7, 0, 0.2, 1);
+}
+.ul-link:hover::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+
+/* Rule */
+.rule {
+  height: 1px;
+  background: var(--border);
+}
+
+/* Selection */
+::selection {
+  background: rgb(var(--amber));
+  color: rgb(var(--on-amber));
+}
+
+/* Personality chip */
+.chip-personality {
+  background: rgb(var(--amber) / 0.08);
+  border: 1px solid rgb(var(--amber) / 0.35);
+  color: rgb(var(--amber));
+}
+
+/* Lang dot */
+.lang-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+/* Input glow */
+.glow:focus-within {
+  border-color: rgb(var(--amber) / 0.6);
+  box-shadow: 0 0 0 4px rgb(var(--amber) / 0.08);
+}
+
+/* Project card hover */
+.project-card {
+  transition:
+    background-color 0.35s ease,
+    border-color 0.35s ease;
+}
+.project-card:hover {
+  background: rgb(var(--bg-tertiary));
+  border-color: var(--border-hover);
+}
+.project-card:hover .proj-arrow {
+  transform: translate(4px, -4px);
+  color: rgb(var(--amber));
+}
+.proj-arrow {
+  transition:
+    transform 0.35s ease,
+    color 0.35s ease;
+}
+
+/* Donut hover */
+.donut:hover .donut-seg {
+  opacity: 0.35;
+}
+.donut .donut-seg:hover {
+  opacity: 1;
+}
+.donut-seg {
+  transition: opacity 0.25s ease;
+}
+
+/* Toast — amber surface, always-dark text */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translate(-50%, 100px);
+  opacity: 0;
+  background: rgb(var(--amber));
+  color: rgb(var(--on-amber));
+  transition:
+    transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.45s ease;
+  z-index: 80;
+}
+.toast.show {
+  transform: translate(-50%, 0);
+  opacity: 1;
+}
+
+/* Timeline scrollbar */
+.tl-track::-webkit-scrollbar {
+  height: 6px;
+}
+.tl-track::-webkit-scrollbar-track {
+  background: transparent;
+}
+.tl-track::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+.tl-track::-webkit-scrollbar-thumb:hover {
+  background: var(--border-hover);
+}
+
+/* Accent bar */
+.accent-bar {
+  width: 2px;
+  background: rgb(var(--amber));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dotgrid,
+  .caret {
+    animation: none;
+  }
+  .reveal {
+    transition: none;
+    opacity: 1;
+    transform: none;
+  }
+}
