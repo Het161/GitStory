@@ -1,4 +1,5 @@
 import mongoose, { Schema, type Model } from "mongoose";
+import type { GeneratedStory, ProcessedGitHubData } from "@/types";
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
@@ -47,27 +48,38 @@ export async function connectDB(): Promise<typeof mongoose> {
   return cached.conn;
 }
 
+/**
+ * One cached story, keyed by lowercase username.
+ *
+ * `githubSnapshot` holds the raw processed GitHub data the story was written
+ * from, so a later regeneration can diff against what changed — and so a
+ * cache hit can render the whole page without touching the GitHub API.
+ */
 export interface StoryDoc {
   username: string;
-  narrative: string;
-  personalityTag: string;
-  techJourney: string;
-  headline: string;
-  strengths: string[];
-  uniqueSignals: string[];
+  story: GeneratedStory;
+  githubSnapshot: ProcessedGitHubData | null;
   generatedAt: Date;
+  viewCount: number;
 }
 
 const StorySchema = new Schema<StoryDoc>({
   username: { type: String, required: true, unique: true, index: true },
-  narrative: { type: String, required: true },
-  personalityTag: { type: String, required: true },
-  techJourney: { type: String, required: true },
-  headline: { type: String, default: "" },
-  strengths: { type: [String], default: [] },
-  uniqueSignals: { type: [String], default: [] },
+  story: { type: Schema.Types.Mixed, required: true },
+  githubSnapshot: { type: Schema.Types.Mixed, default: null },
   generatedAt: { type: Date, required: true, default: Date.now },
+  viewCount: { type: Number, required: true, default: 0 },
 });
+
+/** Fields written by the pre-cache-layer flat schema, dropped on rewrite. */
+export const LEGACY_STORY_FIELDS = [
+  "narrative",
+  "personalityTag",
+  "techJourney",
+  "headline",
+  "strengths",
+  "uniqueSignals",
+] as const;
 
 /** Mongoose model for cached developer stories. */
 export const Story: Model<StoryDoc> =

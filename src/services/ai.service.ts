@@ -221,6 +221,79 @@ export async function generateStory(
 }
 
 /* ============================================================ *
+ * Sparse profiles
+ * ============================================================ */
+
+/**
+ * True when there is too little public material to write a real story from —
+ * no public repos at all, or nothing but forks with no code of their own.
+ */
+export function isSparseProfile(data: ProcessedGitHubData): boolean {
+  const ownRepos = data.repos.filter((r) => !r.fork);
+  return ownRepos.length === 0;
+}
+
+/**
+ * A short, honest story for developers whose work is mostly private. Written
+ * locally rather than by the AI — there is nothing for a model to analyze,
+ * and an empty page reads worse than an acknowledged absence.
+ */
+export function privateChaptersStory(
+  data: ProcessedGitHubData,
+): GeneratedStory {
+  const { user, contributionPatterns, accountAgeYears, repos } = data;
+  const name = user.name ?? user.login;
+  const forks = repos.filter((r) => r.fork).length;
+  const contributions = contributionPatterns.totalLastYear;
+
+  const para1 = `${name} has held a GitHub account for ${accountAgeYears} years, but the public record is nearly bare — ${
+    user.public_repos === 0
+      ? "no public repositories at all"
+      : `${user.public_repos} public ${user.public_repos === 1 ? "repository" : "repositories"}${forks > 0 ? `, ${forks} of them forks` : ""}`
+  }. This is not an empty story. It is a private one.`;
+
+  const para2 =
+    contributions > 0
+      ? `The contribution graph still moves: ${contributions} contributions in the last year${
+          contributionPatterns.longestStreak > 1
+            ? `, with a longest streak of ${contributionPatterns.longestStreak} days`
+            : ""
+        }. That work exists — in private repositories, on company infrastructure, behind a VPN. The commits are real; only the audience is restricted.`
+      : `There are no public contributions on record for the past year either. Whatever ${name} builds, they build it somewhere this page cannot see — and plenty of the best engineering work never gets a public URL.`;
+
+  const para3 = `${
+    user.bio ? `Their bio reads: "${user.bio}". ` : ""
+  }GitStory can only read what GitHub publishes. To write the fuller version of this issue, ${name} would need to open a repository or two — until then, the interesting chapters stay unpublished.`;
+
+  return {
+    username: user.login,
+    narrative: [para1, para2, para3].join("\n\n"),
+    personalityTag: "The Private Chapters",
+    techJourney:
+      data.techEvolution.length > 0
+        ? data.techEvolution
+            .slice(0, 5)
+            .map((t) => t.tech)
+            .join(" → ")
+        : "Unpublished",
+    headline: "A developer whose best work is behind closed doors.",
+    strengths:
+      contributions > 0
+        ? [`${contributions} contributions logged in the last year`]
+        : [],
+    uniqueSignals: [
+      user.public_repos === 0
+        ? "No public repositories — activity is entirely private"
+        : "Public presence is minimal relative to account age",
+      ...(user.followers > 0
+        ? [`${user.followers} followers despite a private footprint`]
+        : []),
+    ],
+    generatedAt: new Date(),
+  };
+}
+
+/* ============================================================ *
  * Deterministic fallback (no API required)
  * ============================================================ */
 
