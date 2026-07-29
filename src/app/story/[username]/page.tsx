@@ -15,6 +15,7 @@ import UniqueSignals from "@/components/UniqueSignals";
 import ProjectCard from "@/components/ProjectCard";
 import RevealWrapper from "@/components/RevealWrapper";
 import RefreshStoryButton from "@/components/RefreshStoryButton";
+import StoryMessage from "@/components/StoryMessage";
 import { canRefresh, loadStory, recordView } from "@/lib/story-cache";
 import { normalizeUsername } from "@/lib/username";
 import { openingLine, timeAgo } from "@/lib/utils";
@@ -83,11 +84,8 @@ export default async function StoryPage({ params }: PageProps) {
   const handle = normalizeUsername(username);
   const result = await getStory(handle);
 
-  if (result.status === "not-found") {
-    return <NotFoundState username={handle} />;
-  }
   if (result.status !== "ok") {
-    return <ErrorState username={handle} />;
+    return <FailureState status={result.status} username={handle} />;
   }
 
   const { github, story, generatedAt } = result;
@@ -244,79 +242,50 @@ function StoryFooter() {
   );
 }
 
-/** Shown when the GitHub user does not exist. */
-function NotFoundState({ username }: { username: string }) {
-  return (
-    <>
-      <Navbar minimal />
-      <main className="relative flex flex-1 items-center overflow-hidden">
-        <div
-          className="dotgrid pointer-events-none absolute inset-0"
-          aria-hidden="true"
-        />
-        <div
-          className="grain pointer-events-none absolute inset-0"
-          aria-hidden="true"
-        />
-        <div className="relative mx-auto w-full max-w-2xl px-6 py-28 text-center sm:py-36">
-          <span className="eyebrow">Error 404 — Not Found</span>
-          <h1
-            className="mt-7 font-display leading-[1.05] text-text-primary"
-            style={{ fontSize: "clamp(40px, 7vw, 72px)" }}
-          >
-            No story found for{" "}
-            <span className="italic text-amber">@{username}</span>
-          </h1>
-          <p className="mx-auto mt-5 max-w-md text-base leading-relaxed text-text-muted">
-            This GitHub user doesn&apos;t exist or has no public activity.
-          </p>
-          <Link
-            href="/"
-            className="mt-9 inline-block rounded-xl border border-border bg-bg-secondary px-6 py-3 font-mono text-sm text-text-primary transition-colors hover:border-amber/50 hover:text-amber"
-          >
-            ← Back to GitStory
-          </Link>
-        </div>
-      </main>
-    </>
-  );
-}
+/** Every state where a story can't be shown, each said plainly. */
+function FailureState({
+  status,
+  username,
+}: {
+  status: "invalid" | "not-found" | "rate-limited" | "error";
+  username: string;
+}) {
+  const handle = <span className="italic text-amber">@{username}</span>;
 
-/** Shown when something unexpected fails while loading a story. */
-function ErrorState({ username }: { username: string }) {
-  return (
-    <>
-      <Navbar minimal />
-      <main className="relative flex flex-1 items-center overflow-hidden">
-        <div
-          className="dotgrid pointer-events-none absolute inset-0"
-          aria-hidden="true"
+  switch (status) {
+    case "invalid":
+      return (
+        <StoryMessage
+          eyebrow="Error — Invalid Handle"
+          title={<>That isn&apos;t a GitHub username</>}
+          body="GitHub usernames are up to 39 characters of letters, numbers, and single hyphens. Try another one."
+          showSearch
         />
-        <div
-          className="grain pointer-events-none absolute inset-0"
-          aria-hidden="true"
+      );
+    case "not-found":
+      return (
+        <StoryMessage
+          eyebrow="Error 404 — Not Found"
+          title={<>No story found for {handle}</>}
+          body="No GitHub account exists under that name. Check the spelling, or look up someone else."
+          showSearch
         />
-        <div className="relative mx-auto w-full max-w-2xl px-6 py-28 text-center sm:py-36">
-          <span className="eyebrow">Error — Something Broke</span>
-          <h1
-            className="mt-7 font-display leading-[1.05] text-text-primary"
-            style={{ fontSize: "clamp(40px, 7vw, 72px)" }}
-          >
-            Couldn&apos;t write{" "}
-            <span className="italic text-amber">@{username}</span>&apos;s story
-          </h1>
-          <p className="mx-auto mt-5 max-w-md text-base leading-relaxed text-text-muted">
-            We hit a snag reaching GitHub or the AI service. Please try again in
-            a moment.
-          </p>
-          <Link
-            href="/"
-            className="mt-9 inline-block rounded-xl border border-border bg-bg-secondary px-6 py-3 font-mono text-sm text-text-primary transition-colors hover:border-amber/50 hover:text-amber"
-          >
-            ← Back to GitStory
-          </Link>
-        </div>
-      </main>
-    </>
-  );
+      );
+    case "rate-limited":
+      return (
+        <StoryMessage
+          eyebrow="Error 429 — Rate Limited"
+          title={<>GitHub is throttling us</>}
+          body="We've hit GitHub's API rate limit and there's no cached copy of this story to fall back on. This clears within the hour — please try again shortly."
+        />
+      );
+    default:
+      return (
+        <StoryMessage
+          eyebrow="Error — Something Broke"
+          title={<>Couldn&apos;t write {handle}&apos;s story</>}
+          body="We hit a snag reaching GitHub or the AI service. Please try again in a moment."
+        />
+      );
+  }
 }
