@@ -1,3 +1,5 @@
+import StagedLoader from "@/components/StagedLoader";
+
 /** Skeleton shown while a developer story is being generated. */
 export default function Loading() {
   return (
@@ -73,11 +75,8 @@ export default function Loading() {
             </div>
           </div>
 
-          {/* Live loading indicator */}
-          <div className="flex items-center gap-3 pb-24">
-            <span className="h-2 w-2 animate-ping rounded-full bg-amber" />
-            <span className="eyebrow text-amber">Generating story…</span>
-          </div>
+          {/* Live, staged loading indicator */}
+          <StagedLoader />
         </div>
       </main>
     </>

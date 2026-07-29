@@ -30,10 +30,12 @@ function TechJourney({ value }: { value: string }) {
 interface StoryHeroProps {
   data: ProcessedGitHubData;
   story: GeneratedStory;
+  /** Optional provenance line (age of the story, refresh control). */
+  byline?: React.ReactNode;
 }
 
 /** Story page hero — avatar, identity, headline, personality tag, and key stats. */
-export default function StoryHero({ data, story }: StoryHeroProps) {
+export default function StoryHero({ data, story, byline }: StoryHeroProps) {
   const { user, totalStars } = data;
 
   const stats = [
@@ -45,12 +47,15 @@ export default function StoryHero({ data, story }: StoryHeroProps) {
   return (
     <section className="pb-14 pt-14 sm:pb-16 sm:pt-20">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/"
-          className="eyebrow ul-link transition-colors hover:text-amber"
-        >
-          ← Another story
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <Link
+            href="/"
+            className="eyebrow ul-link transition-colors hover:text-amber"
+          >
+            ← Another story
+          </Link>
+          {byline}
+        </div>
         <div className="flex items-center gap-3">
           <PDFButtonWrapper story={story} data={data} />
           <ShareButton />
