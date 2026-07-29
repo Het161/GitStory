@@ -298,6 +298,17 @@ export function privateChaptersStory(
  * ============================================================ */
 
 /**
+ * Turn a specialization into a role noun that reads correctly in a sentence.
+ * Some values are already nouns ("AI Engineer", "C Developer"); the rest are
+ * bare adjectives ("Full-stack", "Frontend") that need the noun appended.
+ */
+function roleNoun(specialization: string): string {
+  return /engineer|developer|generalist/i.test(specialization)
+    ? specialization
+    : `${specialization} developer`;
+}
+
+/**
  * Deterministic, no-API fallback story built from the deep GitHub data.
  * Used when AI generation is unavailable so the page still renders fully.
  */
@@ -327,7 +338,9 @@ export function fallbackStory(data: ProcessedGitHubData): GeneratedStory {
     techEvolution[1] ? ` before broadening into ${techEvolution[1].tech}` : ""
   }. Across ${user.public_repos} public repositories the early work reads like deliberate practice — small experiments that grew steadily more intentional.`;
 
-  const para2 = `The data points to ${builderProfile.specialization.toLowerCase()} work in the ${builderProfile.primaryDomain} space. ${
+  const role = roleNoun(builderProfile.specialization);
+
+  const para2 = `The data points to ${role.toLowerCase()} work in the ${builderProfile.primaryDomain} space. ${
     allTech.length > 0
       ? `Their stack — ${allTech.slice(0, 6).join(", ")} — shows considered tooling choices rather than defaults.`
       : "Their repositories favor momentum and shipping over heavy tooling."
@@ -380,9 +393,9 @@ export function fallbackStory(data: ProcessedGitHubData): GeneratedStory {
           .join(" → ")
       : "Exploring → Building → Shipping";
 
-  const headline = `A ${builderProfile.specialization.toLowerCase()} developer shipping ${builderProfile.primaryDomain} work with ${
-    allTech[0] ?? firstTech
-  }.`;
+  const headline = `${/^[aeiou]/i.test(role) ? "An" : "A"} ${role} shipping ${
+    builderProfile.primaryDomain
+  } work with ${allTech[0] ?? firstTech}.`;
 
   const strengthPool: string[] = [];
   if (techStack.frameworks.length > 0) {

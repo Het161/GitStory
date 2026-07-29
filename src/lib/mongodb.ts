@@ -61,6 +61,12 @@ export interface StoryDoc {
   githubSnapshot: ProcessedGitHubData | null;
   generatedAt: Date;
   viewCount: number;
+  /**
+   * True when `story` is the local fallback rather than an AI-written one
+   * (usually an AI outage). The snapshot is still worth keeping — it is the
+   * expensive half — but the story should be retried on the next view.
+   */
+  provisional: boolean;
 }
 
 const StorySchema = new Schema<StoryDoc>({
@@ -69,6 +75,7 @@ const StorySchema = new Schema<StoryDoc>({
   githubSnapshot: { type: Schema.Types.Mixed, default: null },
   generatedAt: { type: Date, required: true, default: Date.now },
   viewCount: { type: Number, required: true, default: 0 },
+  provisional: { type: Boolean, required: true, default: false },
 });
 
 /** Fields written by the pre-cache-layer flat schema, dropped on rewrite. */
@@ -80,6 +87,13 @@ export const LEGACY_STORY_FIELDS = [
   "strengths",
   "uniqueSignals",
 ] as const;
+
+// `mongoose.models` survives hot reloads, so a schema edit during development
+// would keep the previously compiled schema — and strict mode silently drops
+// writes to any field the stale schema doesn't know about. Recompile instead.
+if (process.env.NODE_ENV !== "production" && mongoose.models.Story) {
+  delete mongoose.models.Story;
+}
 
 /** Mongoose model for cached developer stories. */
 export const Story: Model<StoryDoc> =

@@ -27,6 +27,8 @@ export interface CachedStory {
   github: ProcessedGitHubData;
   generatedAt: Date;
   viewCount: number;
+  /** The story is a local fallback and should be retried against the AI. */
+  provisional: boolean;
 }
 
 export type StoryLoad =
@@ -54,6 +56,7 @@ function toCachedStory(doc: StoryDoc | null): CachedStory | null {
     github: doc.githubSnapshot,
     generatedAt: new Date(doc.generatedAt),
     viewCount: doc.viewCount ?? 0,
+    provisional: doc.provisional === true,
   };
 }
 
@@ -105,6 +108,7 @@ async function saveStory(
   key: string,
   story: GeneratedStory,
   github: ProcessedGitHubData,
+  provisional: boolean,
 ): Promise<void> {
   if (!isDbConfigured()) return;
   try {
@@ -117,6 +121,7 @@ async function saveStory(
           story,
           githubSnapshot: github,
           generatedAt: story.generatedAt,
+          provisional,
         },
         $setOnInsert: { viewCount: 0 },
         $unset: Object.fromEntries(LEGACY_STORY_FIELDS.map((f) => [f, ""])),
@@ -166,38 +171,66 @@ export function recordView(username: string): void {
  * profile with no public code of its own gets an honest short narrative
  * without burning AI tokens, and an AI outage falls back to the local
  * deterministic story.
+ *
+ * @param snapshot A still-fresh GitHub snapshot to reuse instead of crawling
+ *                 again. Retrying a provisional story costs one AI call this
+ *                 way rather than another ~50 GitHub requests.
  */
 async function generate(
   key: string,
+  snapshot: ProcessedGitHubData | null,
 ): Promise<
-  | { ok: true; story: GeneratedStory; github: ProcessedGitHubData; persist: boolean }
+  | {
+      ok: true;
+      story: GeneratedStory;
+      github: ProcessedGitHubData;
+      provisional: boolean;
+    }
   | { ok: false; reason: "not-found" | "rate-limited" | "error" }
 > {
   let github: ProcessedGitHubData;
-  try {
-    github = await fetchGitHubData(key);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (message === "USER_NOT_FOUND") return { ok: false, reason: "not-found" };
-    if (message === "RATE_LIMITED") return { ok: false, reason: "rate-limited" };
-    console.error(`[story-cache] GitHub fetch failed for "${key}":`, err);
-    return { ok: false, reason: "error" };
+  if (snapshot) {
+    github = snapshot;
+  } else {
+    try {
+      github = await fetchGitHubData(key);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message === "USER_NOT_FOUND") {
+        return { ok: false, reason: "not-found" };
+      }
+      if (message === "RATE_LIMITED") {
+        return { ok: false, reason: "rate-limited" };
+      }
+      console.error(`[story-cache] GitHub fetch failed for "${key}":`, err);
+      return { ok: false, reason: "error" };
+    }
   }
 
   if (isSparseProfile(github)) {
-    return { ok: true, story: privateChaptersStory(github), github, persist: true };
+    return {
+      ok: true,
+      story: privateChaptersStory(github),
+      github,
+      provisional: false,
+    };
   }
 
   try {
-    return { ok: true, story: await generateStory(github), github, persist: true };
+    return {
+      ok: true,
+      story: await generateStory(github),
+      github,
+      provisional: false,
+    };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     console.warn(
       `[story-cache] AI generation unavailable for "${key}" — serving fallback. Reason: ${reason}`,
     );
-    // Never cache the fallback: the story should upgrade itself the moment
-    // AI generation works again.
-    return { ok: true, story: fallbackStory(github), github, persist: false };
+    // The snapshot is still worth keeping; the story is marked provisional so
+    // it upgrades itself the moment AI generation works again.
+    return { ok: true, story: fallbackStory(github), github, provisional: true };
   }
 }
 
@@ -219,15 +252,21 @@ export async function loadStory(
   if (!isValidUsername(key)) return { status: "invalid" };
 
   const cached = await readCachedStory(key);
+  const fresh =
+    cached !== null && Date.now() - cached.generatedAt.getTime() < STORY_TTL_MS;
 
-  if (cached && !force) {
-    const age = Date.now() - cached.generatedAt.getTime();
-    if (age < STORY_TTL_MS) {
-      return { status: "ok", fromCache: true, stale: false, ...cached };
-    }
+  // A fresh, AI-written story needs no work at all.
+  if (cached && fresh && !cached.provisional && !force) {
+    return { status: "ok", fromCache: true, stale: false, ...cached };
   }
 
-  const result = await generate(key);
+  // A fresh snapshot is reusable even when the story it produced is not:
+  // retrying a provisional story should not re-crawl GitHub. A forced
+  // refresh always re-crawls, since fresh GitHub data is the point.
+  const reusableSnapshot =
+    cached && fresh && cached.provisional && !force ? cached.github : null;
+
+  const result = await generate(key, reusableSnapshot);
 
   if (!result.ok) {
     // Serve stale over nothing whenever we have something on file.
@@ -237,9 +276,7 @@ export async function loadStory(
     return { status: result.reason };
   }
 
-  if (result.persist) {
-    await saveStory(key, result.story, result.github);
-  }
+  await saveStory(key, result.story, result.github, result.provisional);
 
   return {
     status: "ok",
@@ -249,5 +286,6 @@ export async function loadStory(
     github: result.github,
     generatedAt: result.story.generatedAt,
     viewCount: cached?.viewCount ?? 0,
+    provisional: result.provisional,
   };
 }
