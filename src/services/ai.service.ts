@@ -1,16 +1,24 @@
 import type { GeneratedStory, ProcessedGitHubData } from "@/types";
 
-const ANTHROPIC_API = "https://api.anthropic.com/v1/messages";
-const ANTHROPIC_MODEL = "claude-sonnet-4-20250514";
+/* Groq exposes an OpenAI-compatible chat completions endpoint. */
+const GROQ_API = "https://api.groq.com/openai/v1/chat/completions";
+
+/**
+ * Default model. Chosen because the prompt below embeds its writing
+ * instructions *inside* the JSON values — llama-3.3-70b follows that pattern,
+ * whereas the gpt-oss reasoning models echo the instructions back as content.
+ * Override with GROQ_MODEL.
+ */
+const DEFAULT_MODEL = "llama-3.3-70b-versatile";
+
 // The richer story (5 paragraphs + strengths + signals) needs more headroom.
 const MAX_TOKENS = 2400;
 
-interface AnthropicContentBlock {
-  type: string;
-  text?: string;
-}
-interface AnthropicResponse {
-  content?: AnthropicContentBlock[];
+interface GroqResponse {
+  choices?: Array<{
+    message?: { content?: string };
+    finish_reason?: string;
+  }>;
 }
 
 interface StoryJSON {
@@ -94,7 +102,12 @@ BUILDER PROFILE:
 
 === YOUR TASK ===
 
-Return ONLY valid JSON (no markdown, no backticks):
+Return ONLY valid JSON (no markdown, no backticks, no ** emphasis anywhere).
+
+The quoted text inside each field below describes what to write — it is an
+instruction, not content. Never copy an example phrase into your answer; every
+claim must come from the DEVELOPER DATA above. If the data doesn't support a
+claim, leave it out rather than inventing one.
 
 {
   "narrative": "5 detailed paragraphs separated by \\n\\n. Each paragraph must reference SPECIFIC repos, technologies, or patterns from the data above. Do NOT be generic.\\n\\nPara 1 — Technical Origin: Where they started (first language, first repos), and the early arc of their learning. Mention specific tech transitions with years.\\n\\nPara 2 — Builder Profile: What kind of engineer they are based on EVIDENCE. Reference their actual tech stack (e.g. 'Their use of Prisma alongside TanStack Query signals...'). Mention specific repos by name and what they show.\\n\\nPara 3 — Signature Work: Walk through 2-3 of their most significant repos in detail. What they built, what tech they chose, what it reveals about how they think. Reference README excerpts where insightful.\\n\\nPara 4 — Patterns & Habits: Their working rhythm — commit patterns, streaks, day-of-week patterns, solo vs collaborative work. What does the data say about their discipline and approach?\\n\\nPara 5 — Trajectory: Where they're clearly heading based on the most recent repos and tech adoption curve. Be specific about which technologies they're investing in lately.\\n\\nTONE: Insightful, technical, specific. Like a senior engineer who actually studied their work. Avoid clichés like 'passionate developer' or 'loves coding'. Use concrete technical observations.",
@@ -117,6 +130,19 @@ Return ONLY valid JSON (no markdown, no backticks):
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === "string");
+}
+
+/**
+ * Strip markdown emphasis and wrapping quotes the model sometimes adds.
+ * These fields are rendered as plain text in the hero and burned into the OG
+ * image, so a stray `**` shows up literally.
+ */
+function cleanText(value: string): string {
+  return value
+    .replace(/\*\*|__/g, "")
+    .replace(/`/g, "")
+    .replace(/^["'\s]+|["'\s]+$/g, "")
+    .trim();
 }
 
 function parseStoryJSON(raw: string): StoryJSON {
@@ -159,12 +185,14 @@ function parseStoryJSON(raw: string): StoryJSON {
   }
 
   return {
-    narrative: obj.narrative,
-    personalityTag: obj.personalityTag,
-    techJourney: obj.techJourney,
-    headline: obj.headline,
-    strengths: obj.strengths,
-    uniqueSignals: obj.uniqueSignals,
+    // Paragraph breaks are load-bearing in the narrative, so only emphasis
+    // markers are stripped there.
+    narrative: obj.narrative.replace(/\*\*|__/g, "").trim(),
+    personalityTag: cleanText(obj.personalityTag),
+    techJourney: cleanText(obj.techJourney),
+    headline: cleanText(obj.headline),
+    strengths: obj.strengths.map(cleanText).filter(Boolean),
+    uniqueSignals: obj.uniqueSignals.map(cleanText).filter(Boolean),
   };
 }
 
@@ -173,40 +201,49 @@ function parseStoryJSON(raw: string): StoryJSON {
  * ============================================================ */
 
 /**
- * Generate a deep developer story from processed GitHub data via the
- * Anthropic API. Throws if `ANTHROPIC_API_KEY` is missing or parsing fails.
+ * Generate a deep developer story from processed GitHub data via Groq.
+ * Throws if `GROQ_API_KEY` is missing or the response can't be parsed —
+ * callers degrade to `fallbackStory`.
  */
 export async function generateStory(
   data: ProcessedGitHubData,
 ): Promise<GeneratedStory> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
-    throw new Error("ANTHROPIC_API_KEY is not defined");
+    throw new Error("GROQ_API_KEY is not defined");
   }
 
-  const res = await fetch(ANTHROPIC_API, {
+  const res = await fetch(GROQ_API, {
     method: "POST",
     headers: {
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
+      Authorization: `Bearer ${apiKey}`,
       "content-type": "application/json",
     },
     body: JSON.stringify({
-      model: ANTHROPIC_MODEL,
-      max_tokens: MAX_TOKENS,
+      model: process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL,
+      max_completion_tokens: MAX_TOKENS,
+      // Constrain the decoder to valid JSON so a stray preamble can't break
+      // parsing. parseStoryJSON still runs as a safety net.
+      response_format: { type: "json_object" },
       messages: [{ role: "user", content: buildPrompt(data) }],
     }),
   });
 
   if (!res.ok) {
     const detail = await res.text();
-    throw new Error(`Anthropic API error: ${res.status} ${detail}`);
+    throw new Error(`Groq API error: ${res.status} ${detail}`);
   }
 
-  const json = (await res.json()) as AnthropicResponse;
-  const text =
-    json.content?.find((block) => block.type === "text")?.text ?? "";
-  const story = parseStoryJSON(text);
+  const json = (await res.json()) as GroqResponse;
+  const choice = json.choices?.[0];
+
+  // A truncated response yields half a JSON object; fail loudly so the caller
+  // serves the fallback rather than a story missing its final paragraphs.
+  if (choice?.finish_reason === "length") {
+    throw new Error("Groq response hit the token limit before completing");
+  }
+
+  const story = parseStoryJSON(choice?.message?.content ?? "");
 
   return {
     username: data.user.login,

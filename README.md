@@ -5,17 +5,25 @@ narrative — an editorial, magazine-style story page generated from public
 GitHub activity.
 
 Built with **Next.js 15** (App Router), **TypeScript**, **Tailwind CSS**,
-**Framer Motion**, **Mongoose/MongoDB**, and the **Anthropic API**.
+**Framer Motion**, **Mongoose/MongoDB**, and the **Groq API**.
 
 ## Features
 
-- **Landing page** — editorial hero, live counter, username input with example chips.
-- **Story page** (`/u/[username]`) — AI-written narrative, tech-evolution timeline,
-  pure-SVG language donut, signature project cards, and a share button.
-- **AI stories** via Anthropic Claude, with a deterministic local fallback when
-  no API key is configured.
-- **24h caching** of generated stories in MongoDB (optional — degrades gracefully).
-- Loading skeleton, not-found, and error states throughout.
+- **Landing page** — editorial hero, real generated-stories count, username
+  input with example chips.
+- **Story permalinks** (`/story/[username]`) — server-rendered, shareable
+  URLs. AI-written narrative, tech-evolution timeline, pure-SVG language
+  donut, signature project cards, share and PDF buttons.
+- **AI stories** via Groq, with a deterministic local fallback when no API key
+  is configured. Fallbacks are stored as *provisional* and upgrade themselves
+  once generation works again.
+- **Caching** in MongoDB — both the story and the GitHub snapshot it was
+  written from, with a 7-day TTL. A cache hit costs one read instead of ~50
+  GitHub API calls. Optional; degrades gracefully.
+- **Dynamic OG images** per story via `next/og`, served from cache only so
+  crawlers can never trigger a fetch or a generation.
+- **Refresh story** control, rate-limited to once per 24h server-side.
+- Staged loader, 404 with inline search, rate-limit and error states.
 
 ## Getting started
 
@@ -37,15 +45,21 @@ Open [http://localhost:3000](http://localhost:3000).
 
 Copy `.env.local.example` to `.env.local` and fill in:
 
-| Variable            | Required | Purpose                                                              |
-| ------------------- | -------- | -------------------------------------------------------------------- |
-| `ANTHROPIC_API_KEY` | No\*     | Generates AI stories. Without it, a local fallback story is used.    |
-| `GITHUB_TOKEN`      | No       | Raises the GitHub API rate limit from 60 → 5,000 req/hr.             |
-| `MONGODB_URI`       | No       | Enables 24h story caching. Without it, stories regenerate each time. |
+| Variable               | Required | Purpose                                                                       |
+| ---------------------- | -------- | ----------------------------------------------------------------------------- |
+| `GROQ_API_KEY`         | No\*     | Generates AI stories. Without it, a local fallback story is used.             |
+| `GROQ_MODEL`           | No       | Overrides the model. Defaults to `llama-3.3-70b-versatile`.                   |
+| `GITHUB_TOKEN`         | No       | Raises the GitHub API rate limit from 60 → 5,000 req/hr. Server-only.         |
+| `MONGODB_URI`          | No       | Enables story + snapshot caching and the landing-page count.                  |
+| `NEXT_PUBLIC_SITE_URL` | No       | Absolute base URL for canonical links, OG images, and the PDF footer link.    |
 
-\* The app runs without any keys, but real AI stories need `ANTHROPIC_API_KEY`.
-The AI model is configured in [`src/services/ai.service.ts`](src/services/ai.service.ts)
-(`ANTHROPIC_MODEL`).
+\* The app runs without any keys, but real AI stories need `GROQ_API_KEY`.
+
+A note on model choice: the prompt in
+[`src/services/ai.service.ts`](src/services/ai.service.ts) embeds its writing
+instructions *inside* the JSON values it asks for. `llama-3.3-70b-versatile`
+follows that pattern; the `openai/gpt-oss-*` reasoning models on Groq echo the
+instructions back as content instead. Test before switching `GROQ_MODEL`.
 
 ## Scripts
 
