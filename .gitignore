@@ -23,6 +23,8 @@
 # misc
 .DS_Store
 *.pem
+# macOS AppleDouble sidecars, created on exFAT/FAT32 volumes
+._*
 
 # debug
 npm-debug.log*
