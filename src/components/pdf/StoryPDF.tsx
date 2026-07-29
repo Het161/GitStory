@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from "@react-pdf/renderer";
+import { SITE_HOST, storyUrl } from "@/lib/site";
 import { formatNumber, languageColor, padIndex } from "@/lib/utils";
 import type {
   GeneratedStory,
@@ -588,11 +589,8 @@ export function StoryPDF({ story, data }: StoryPDFProps) {
         {/* 11. Footer */}
         <View style={s.footer} wrap={false}>
           <Text style={s.footerTitle}>Written by GitStory</Text>
-          <Link
-            src={`https://gitstory.app/u/${user.login}`}
-            style={s.footerLink}
-          >
-            gitstory.app/u/{user.login}
+          <Link src={storyUrl(user.login)} style={s.footerLink}>
+            {SITE_HOST}/story/{user.login}
           </Link>
           <Text style={s.footerDate}>
             Generated{" "}

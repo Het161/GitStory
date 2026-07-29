@@ -12,6 +12,35 @@ export function formatNumber(n: number): string {
   return n.toLocaleString("en-US");
 }
 
+/**
+ * First sentence of a narrative, used as the page description and social
+ * preview blurb. Falls back to a truncated opening if no sentence break is
+ * found within a reasonable length.
+ */
+export function openingLine(narrative: string, maxLength = 200): string {
+  const text = narrative.replace(/\s+/g, " ").trim();
+  const match = text.match(/^.{40,}?[.!?](?=\s|$)/);
+  const line = match ? match[0] : text;
+  return line.length > maxLength
+    ? `${line.slice(0, maxLength - 1).trimEnd()}…`
+    : line;
+}
+
+/** Human-readable age of a timestamp, e.g. "3 days ago". */
+export function timeAgo(date: Date): string {
+  const seconds = Math.max(0, (Date.now() - date.getTime()) / 1000);
+  const units: Array<[label: string, seconds: number]> = [
+    ["day", 86400],
+    ["hour", 3600],
+    ["minute", 60],
+  ];
+  for (const [label, size] of units) {
+    const value = Math.floor(seconds / size);
+    if (value >= 1) return `${value} ${label}${value === 1 ? "" : "s"} ago`;
+  }
+  return "just now";
+}
+
 /** Format an ISO date string as e.g. "Mar 2019". */
 export function formatMonthYear(date: string | Date): string {
   return new Date(date).toLocaleDateString("en-US", {

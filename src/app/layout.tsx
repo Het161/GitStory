@@ -3,6 +3,7 @@ import { Geist, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import Toast from "@/components/Toast";
+import { SITE_URL } from "@/lib/site";
 
 const geist = Geist({
   subsets: ["latin"],
@@ -24,13 +25,28 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+const DESCRIPTION =
+  "Type any GitHub username and watch AI turn your commits into a developer narrative.";
+
 export const metadata: Metadata = {
+  // Required for file-based OG images to resolve to absolute URLs.
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "GitStory — Your GitHub, Your Story",
     template: "%s · GitStory",
   },
-  description:
-    "Type any GitHub username and watch AI turn your commits into a developer narrative.",
+  description: DESCRIPTION,
+  openGraph: {
+    siteName: "GitStory",
+    type: "website",
+    title: "GitStory — Your GitHub, Your Story",
+    description: DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "GitStory — Your GitHub, Your Story",
+    description: DESCRIPTION,
+  },
 };
 
 export default function RootLayout({

@@ -1,8 +1,10 @@
+import { Suspense } from "react";
 import Navbar from "@/components/Navbar";
 import UsernameForm from "@/components/UsernameForm";
-import LiveCounter from "@/components/LiveCounter";
+import StoriesCount from "@/components/StoriesCount";
 
-const COMPANIES = ["Vercel", "Stripe", "Linear", "Supabase", "GitHub"];
+/** Re-read the story count at most every 5 minutes. */
+export const revalidate = 300;
 
 export default function LandingPage() {
   return (
@@ -26,9 +28,7 @@ export default function LandingPage() {
           {/* Editorial eyebrow row */}
           <div className="flex items-center justify-between gap-4">
             <span className="eyebrow">Issue No. 01</span>
-            <span className="eyebrow text-text-muted2">
-              <LiveCounter />
-            </span>
+            <span className="eyebrow text-text-muted2">Pragmatic Builders</span>
           </div>
           <div className="rule mt-5" />
 
@@ -59,17 +59,9 @@ export default function LandingPage() {
           <div className="mt-24 sm:mt-32">
             <div className="rule" />
             <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-3">
-              <span className="eyebrow text-text-muted2">
-                Used by developers at —
-              </span>
-              {COMPANIES.map((company) => (
-                <span
-                  key={company}
-                  className="font-mono text-xs uppercase tracking-[0.18em] text-text-muted"
-                >
-                  {company}
-                </span>
-              ))}
+              <Suspense fallback={null}>
+                <StoriesCount className="eyebrow text-text-muted" />
+              </Suspense>
             </div>
           </div>
         </section>

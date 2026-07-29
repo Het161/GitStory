@@ -2,6 +2,7 @@
 
 import { type FormEvent, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { isValidUsername, normalizeUsername } from "@/lib/username";
 
 const EXAMPLES = ["torvalds", "gaearon", "sindresorhus"];
 
@@ -9,6 +10,7 @@ const EXAMPLES = ["torvalds", "gaearon", "sindresorhus"];
 export default function UsernameForm() {
   const router = useRouter();
   const [username, setUsername] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -29,19 +31,29 @@ export default function UsernameForm() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const handle = username.trim().replace(/^@+/, "");
+    const handle = normalizeUsername(username);
     if (!handle) {
+      setError(null);
       shake();
       inputRef.current?.focus();
       return;
     }
+    // Reject malformed handles here so they never cost a GitHub API call.
+    if (!isValidUsername(handle)) {
+      setError("That isn't a valid GitHub username.");
+      shake();
+      inputRef.current?.focus();
+      return;
+    }
+    setError(null);
     startTransition(() => {
-      router.push(`/u/${encodeURIComponent(handle)}`);
+      router.push(`/story/${encodeURIComponent(handle)}`);
     });
   }
 
   function pickExample(name: string) {
     setUsername(name);
+    setError(null);
     inputRef.current?.focus();
   }
 
@@ -56,7 +68,10 @@ export default function UsernameForm() {
             ref={inputRef}
             type="text"
             value={username}
-            onChange={(event) => setUsername(event.target.value)}
+            onChange={(event) => {
+              setUsername(event.target.value);
+              if (error) setError(null);
+            }}
             placeholder="Try: torvalds"
             autoCapitalize="off"
             autoCorrect="off"
@@ -73,6 +88,12 @@ export default function UsernameForm() {
           </button>
         </div>
       </form>
+
+      {error && (
+        <p role="alert" className="mt-3 font-mono text-sm text-amber">
+          {error}
+        </p>
+      )}
 
       <div
         id="examples"

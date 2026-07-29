@@ -61,6 +61,16 @@ function restHeaders(): Record<string, string> {
   return headers;
 }
 
+/**
+ * True when a response was rejected for rate limiting rather than for the
+ * request itself. GitHub signals this as 403 with no remaining quota, or as
+ * 429 for secondary (abuse) limits.
+ */
+function isRateLimited(res: Response): boolean {
+  if (res.status === 429) return true;
+  return res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0";
+}
+
 /** GET a GitHub REST endpoint as JSON; returns null on any failure. */
 async function ghGet<T>(path: string): Promise<T | null> {
   try {
@@ -814,6 +824,7 @@ export async function fetchGitHubData(
     cache: "no-store",
   });
   if (userRes.status === 404) throw new Error("USER_NOT_FOUND");
+  if (isRateLimited(userRes)) throw new Error("RATE_LIMITED");
   if (!userRes.ok) throw new Error(`GitHub API error (user): ${userRes.status}`);
   const user = (await userRes.json()) as GitHubUser;
 
@@ -821,6 +832,7 @@ export async function fetchGitHubData(
     `${GITHUB_API}/users/${safe}/repos?per_page=100&sort=pushed`,
     { headers: restHeaders(), cache: "no-store" },
   );
+  if (isRateLimited(reposRes)) throw new Error("RATE_LIMITED");
   if (!reposRes.ok) {
     throw new Error(`GitHub API error (repos): ${reposRes.status}`);
   }
